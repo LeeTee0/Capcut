@@ -1,34 +1,38 @@
 /**
- * CapCut Pro Unlock v1.4.0
- * MITM Response Tampering + Client-side Entitlement Spoofing
+ * CapCut Pro Unlock v1.5.0
+ * Bo sung so voi 1.4.0: ha unlock_type / price / coin ve 0 tren item
+ * va tren endpoint gia/don hang, de app khong mo sheet "Mo khoa".
  *
- * Nguyen tac an toan:
- *  - Chi sua co boolean; khong dong toi enum vip_type/pay_type/unlock_type
- *  - Xoa Content-Encoding/Content-Length khi body bi sua (chong giai nen sai)
- *  - Tra nguyen ban byte-exact khi khong sua duoc gi
- *  - Bo qua response khong phai 200, khong phai JSON, hoac qua lon
- *  - Nhanh effect chi chay khi payload thuc su la danh sach
- *
- * Cờ: DIAG=true de bao URL/status/content-type qua notification.
+ * Giu nguyen vip_type (khong dong) vi field nay dieu khien badge,
+ * da chay on o 1.4.0.
  */
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const DIAG = false;
 const MAXLEN = 4000000;
 const EXPIRE = 4092599349;
 
-const RE_ACC = /\/(luckycat\/)?(commerce|user|privilege|subscription|vip|member|account|payment|order)\//;
+const RE_ACC = /\/(luckycat\/)?(commerce|user|privilege|subscription|vip|member|account|payment|order|pay|price|product|sku)\//;
 const RE_EFF = /\/(effect|template|filter|sticker|font|text|music)\/api\/v\d+\//;
 
-const ACC_TRUE = ['is_vip','isVip','is_vip_user','is_pro','isPro','is_premium','isPremium','is_business','isBusiness','has_purchased','hasPurchased','is_subscribed','isSubscribed','vip_status','vipStatus','subscribed','is_paid','isPaid'];
-const ACC_FALSE = ['is_expired','isExpired','expired','vip_expired','is_trial','isTrial','need_pay','needPay','pay_required','payRequired'];
+const ACC_TRUE = ['is_vip','isVip','is_vip_user','is_pro','isPro','is_premium','isPremium','is_business','isBusiness','has_purchased','hasPurchased','is_subscribed','isSubscribed','vip_status','vipStatus','subscribed','is_paid','isPaid','is_free','isFree','is_limited_free','free'];
+const ACC_FALSE = ['is_expired','isExpired','expired','vip_expired','is_trial','isTrial','need_pay','needPay','is_need_pay','pay_required','payRequired'];
 const ACC_TIME = ['end_time','endTime','expire_time','expireTime','expired_at','expiredAt','vip_end_time','vipEndTime','sub_end_time','valid_until','validUntil'];
 const ACC_TIER = ['vip_type','vipType','vip_level','vipLevel','plan_id','planId','tier','level'];
 const ACC_STAT = ['status','subscription_status','subscriptionStatus','sub_status'];
 
-const EFF_BOOL = ['is_vip','isVip','is_business','isBusiness','require_vip','requireVip','need_vip','needVip','vip_only','vipOnly','is_paid','isPaid','is_charge','isCharge','is_lock','isLock','locked','lock','pay_required','payRequired','need_purchase','needPurchase'];
+const EFF_BOOL = ['is_vip','isVip','is_business','isBusiness','require_vip','requireVip','need_vip','needVip','vip_only','vipOnly','is_paid','isPaid','is_charge','isCharge','is_lock','isLock','locked','lock','pay_required','payRequired','need_purchase','needPurchase','need_pay','is_need_pay','is_free','free'];
+
+// Field quyet dinh sheet mo khoa va gia ban -> dua ve 0
+const FREE_NUM = ['unlock_type','unlockType','pay_type','payType','charge_type','chargeType','purchase_type','purchaseType','price','price_cent','priceCent','price_cents','origin_price','originPrice','sale_price','discount_price','coin','coin_count','coinCount','need_coin','needCoin','amount','amount_cent'];
 
 let changed = 0;
 const log = (...a) => { if (DIAG) console.log('[capcut ' + VERSION + ']', ...a); };
+
+function zero(k, v, n) {
+  if (typeof v === 'number' && v !== 0) { n[k] = 0; changed++; return true; }
+  if (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v) && parseFloat(v) !== 0) { n[k] = '0'; changed++; return true; }
+  return false;
+}
 
 function acc(n, d) {
   if (!n || typeof n !== 'object' || d > 9) return;
@@ -48,6 +52,8 @@ function acc(n, d) {
       if (typeof v === 'number' && v < 1) { n[k] = 1; changed++; }
     } else if (ACC_STAT.includes(k)) {
       if (typeof v === 'number' && v < 1) { n[k] = 1; changed++; }
+    } else if (FREE_NUM.includes(k)) {
+      zero(k, v, n);
     }
     if (v && typeof v === 'object') acc(v, d + 1);
   }
@@ -76,6 +82,8 @@ function eff(n, d) {
     if (EFF_BOOL.includes(k)) {
       if (v === true) { n[k] = false; changed++; }
       else if (typeof v === 'number' && v !== 0) { n[k] = 0; changed++; }
+    } else if (FREE_NUM.includes(k)) {
+      zero(k, v, n);
     }
 
     if (v && typeof v === 'object') eff(v, d + 1);
@@ -86,7 +94,7 @@ function findList(obj) {
   const d = obj && obj.data;
   if (Array.isArray(d)) return d;
   if (d && typeof d === 'object') {
-    for (const k of ['list','effects','effect_list','items','resources','filters','templates','data']) {
+    for (const k of ['list','effects','effect_list','items','resources','filters','templates','data','products','skus']) {
       if (Array.isArray(d[k])) return d[k];
     }
   }
@@ -109,21 +117,20 @@ function cleanHeaders(h) {
   const st = $response.status;
 
   if (DIAG) {
-    const hdrs = $response.headers || {};
-    const ct = hdrs['Content-Type'] || hdrs['content-type'] || '-';
-    $notify('capcut ' + VERSION, mode.toUpperCase() + ' HTTP ' + st + ' ' + ct,
+    const hd = $response.headers || {};
+    $notify('capcut ' + VERSION, mode.toUpperCase() + ' ' + st + ' ' + (hd['Content-Type'] || hd['content-type'] || '-'),
       url.slice(0, 100) + '\n---\n' + String(raw || '').replace(/\s+/g, ' ').slice(0, 80));
   }
 
-  if (st !== 200) { log('status', st); return $done({}); }
-  if (!raw) { log('empty'); return $done({}); }
-  if (raw.length > MAXLEN) { log('too big', raw.length); return $done({}); }
+  if (st !== 200) return $done({});
+  if (!raw) return $done({});
+  if (raw.length > MAXLEN) { log('too big'); return $done({}); }
 
   const c = raw.trim().charAt(0);
-  if (c !== '{' && c !== '[') { log('non-JSON'); return $done({}); }
+  if (c !== '{' && c !== '[') return $done({});
 
   let obj;
-  try { obj = JSON.parse(raw); } catch (e) { log('parse fail'); return $done({}); }
+  try { obj = JSON.parse(raw); } catch (e) { return $done({}); }
 
   changed = 0;
 
@@ -136,11 +143,11 @@ function cleanHeaders(h) {
       if (r.end_time !== EXPIRE) { r.end_time = EXPIRE; changed++; }
     }
   } else {
-    if (!findList(obj)) { log('khong phai danh sach'); return $done({}); }
+    if (!findList(obj)) return $done({});
     eff(obj, 0);
   }
 
-  if (!changed) { log('no change', mode); return $done({}); }
+  if (!changed) return $done({});
 
   log('rewrote', mode, changed, url.slice(0, 70));
   $done({ body: JSON.stringify(obj), headers: cleanHeaders($response.headers) });
