@@ -11,8 +11,8 @@
 ^https?:\/\/[a-z0-9.-]*capcutapi\.com\/ header-del If-Modified-Since
 
 [Script]
-capcut-eff = type=http-response,pattern=^https?:\/\/[a-z0-9.-]*capcutapi\.com\/(?:effect|template|filter|sticker|font|text|music)\/api\/v\d+\/,script-path=https://raw.githubusercontent.com/LeeTee0/Capcut/refs/heads/main/capcut-all.js?v=1.4.0,requires-body=1,max-size=4194304,timeout=20
-capcut-acc = type=http-response,pattern=^https?:\/\/[a-z0-9.-]*capcut\.com\/(luckycat\/)?(commerce|user|privilege|subscription|vip|member|account|payment|order)\/,script-path=https://raw.githubusercontent.com/LeeTee0/Capcut/refs/heads/main/capcut-all.js?v=1.4.0,requires-body=1,max-size=1048576,timeout=20
+capcut-eff = type=http-response,pattern=^https?:\/\/[a-z0-9.-]*capcutapi\.com\/(?:effect|template|filter|sticker|font|text|music)\/api\/v\d+\/,script-path=https://raw.githubusercontent.com/LeeTee0/Capcut/refs/heads/main/capcut-all.js?v=1.5.0,requires-body=1,max-size=4194304,timeout=20
+capcut-acc = type=http-response,pattern=^https?:\/\/[a-z0-9.-]*capcut\.com\/(luckycat\/)?(commerce|user|privilege|subscription|vip|member|account|payment|order|pay|price|product|sku)\/,script-path=https://raw.githubusercontent.com/LeeTee0/Capcut/refs/heads/main/capcut-all.js?v=1.5.0,requires-body=1,max-size=1048576,timeout=20
 
 [MITM]
 hostname = %APPEND% *.capcut.com, *.capcutapi.com
