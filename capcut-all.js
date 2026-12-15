@@ -1,12 +1,11 @@
 /**
- * CapCut Pro Unlock v1.5.0
- * Bo sung so voi 1.4.0: ha unlock_type / price / coin ve 0 tren item
- * va tren endpoint gia/don hang, de app khong mo sheet "Mo khoa".
- *
- * Giu nguyen vip_type (khong dong) vi field nay dieu khien badge,
- * da chay on o 1.4.0.
+ * CapCut Pro Unlock v1.6.0
+ * Sua loi 1.5.0: chot chan findList chan luon response detail (payload object),
+ * khien detail khong duoc sua -> sheet "Mo khoa 5.000d" van hien.
+ * Nay nhan dien node item theo cap (id + field gia) thay vi doi hoi mang.
+ * Bo sung map enum chuoi ("paid"/"vip" -> "free").
  */
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const DIAG = false;
 const MAXLEN = 4000000;
 const EXPIRE = 4092599349;
@@ -22,16 +21,19 @@ const ACC_STAT = ['status','subscription_status','subscriptionStatus','sub_statu
 
 const EFF_BOOL = ['is_vip','isVip','is_business','isBusiness','require_vip','requireVip','need_vip','needVip','vip_only','vipOnly','is_paid','isPaid','is_charge','isCharge','is_lock','isLock','locked','lock','pay_required','payRequired','need_purchase','needPurchase','need_pay','is_need_pay','is_free','free'];
 
-// Field quyet dinh sheet mo khoa va gia ban -> dua ve 0
-const FREE_NUM = ['unlock_type','unlockType','pay_type','payType','charge_type','chargeType','purchase_type','purchaseType','price','price_cent','priceCent','price_cents','origin_price','originPrice','sale_price','discount_price','coin','coin_count','coinCount','need_coin','needCoin','amount','amount_cent'];
+const FREE_NUM = ['unlock_type','unlockType','pay_type','payType','charge_type','chargeType','purchase_type','purchaseType','price','price_cent','priceCent','price_cents','origin_price','originPrice','sale_price','discount_price','promo_price','coin','coin_count','coinCount','need_coin','needCoin','amount','amount_cent','sku_id','goods_id','iap_id'];
+
+const STR_PAID = /^(paid|charge|charged|vip|vip_only|business|coin|purchase|buy|need_pay|pay|lock|locked)$/i;
 
 let changed = 0;
 const log = (...a) => { if (DIAG) console.log('[capcut ' + VERSION + ']', ...a); };
 
 function zero(k, v, n) {
-  if (typeof v === 'number' && v !== 0) { n[k] = 0; changed++; return true; }
-  if (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v) && parseFloat(v) !== 0) { n[k] = '0'; changed++; return true; }
-  return false;
+  if (typeof v === 'number' && v !== 0) { n[k] = 0; changed++; return; }
+  if (typeof v === 'string') {
+    if (/^\d+(\.\d+)?$/.test(v)) { if (parseFloat(v) !== 0) { n[k] = '0'; changed++; } return; }
+    if (STR_PAID.test(v)) { n[k] = 'free'; changed++; }
+  }
 }
 
 function acc(n, d) {
@@ -60,7 +62,7 @@ function acc(n, d) {
 }
 
 function eff(n, d) {
-  if (!n || typeof n !== 'object' || d > 11) return;
+  if (!n || typeof n !== 'object' || d > 12) return;
   if (Array.isArray(n)) { for (let i = 0; i < n.length; i++) eff(n[i], d + 1); return; }
   for (const k of Object.keys(n)) {
     const v = n[k];
@@ -82,6 +84,7 @@ function eff(n, d) {
     if (EFF_BOOL.includes(k)) {
       if (v === true) { n[k] = false; changed++; }
       else if (typeof v === 'number' && v !== 0) { n[k] = 0; changed++; }
+      else if (typeof v === 'string' && STR_PAID.test(v)) { n[k] = 'free'; changed++; }
     } else if (FREE_NUM.includes(k)) {
       zero(k, v, n);
     }
@@ -100,6 +103,20 @@ function findList(obj) {
   }
   if (Array.isArray(obj && obj.result)) return obj.result;
   return null;
+}
+
+/** Nhan dien node item o bat ky do sau nao: co id VA co field gia/quyen */
+function hasItemNode(n, d) {
+  if (!n || typeof n !== 'object' || d > 5) return false;
+  const ks = Object.keys(n);
+  const idish = ks.some(k => /^(id|effect_id|effectId|template_id|templateId|resource_id|material_id|sticker_id|filter_id)$/.test(k));
+  const payish = ks.some(k => /^(unlock_type|unlockType|price|price_cent|extra|need_purchase|is_paid|is_vip)$/.test(k));
+  if (idish && payish) return true;
+  for (const k of ks) {
+    const v = n[k];
+    if (v && typeof v === 'object' && hasItemNode(v, d + 1)) return true;
+  }
+  return false;
 }
 
 function cleanHeaders(h) {
@@ -143,11 +160,12 @@ function cleanHeaders(h) {
       if (r.end_time !== EXPIRE) { r.end_time = EXPIRE; changed++; }
     }
   } else {
-    if (!findList(obj)) return $done({});
+    const isList = !!findList(obj);
+    if (!isList && !hasItemNode(obj, 0)) { log('khong phai item/list'); return $done({}); }
     eff(obj, 0);
   }
 
-  if (!changed) return $done({});
+  if (!changed) { log('no change', mode); return $done({}); }
 
   log('rewrote', mode, changed, url.slice(0, 70));
   $done({ body: JSON.stringify(obj), headers: cleanHeaders($response.headers) });
