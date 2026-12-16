@@ -1,18 +1,39 @@
 /*
- * Locket MITM - Inject AI Filters & Photobooth Frames
+ * Locket Firebase Remote Config Injector (Shadowrocket)
+ * Gồm: 49 AI Filters + 21 Frames + 6 Nhóm + 5 Bộ Chú Thích + Journal Settings
  */
 
-// 1. THAY ĐƯỜNG DẪN THƯ MỤC CHỨA ẢNH ICON CỦA BẠN VÀO ĐÂY
-const S = "https://your-cdn-domain.com/stickers/";
-const U = "https://your-cdn-domain.com/dio/";
+var body = $response.body;
+if (!body) {
+  $done({});
+}
 
-// 2. Hàm dựng cấu trúc Object cho Filter AI và Khung ảnh
-function mkF(id, name, prompt, color1, color2, icon) {
+var o;
+try {
+  o = JSON.parse(body);
+} catch (e) {
+  console.log("[Locket] Không phải JSON hợp lệ: " + e);
+  $done({});
+}
+
+if (!o || typeof o !== "object") {
+  $done({});
+}
+if (!o.entries) {
+  o.entries = {};
+}
+
+// 1. Đường dẫn gốc chứa ảnh icon PNG (thay bằng link thực tế của bạn)
+var S = "https://your-cdn-domain.com/stickers/";
+var U = "https://your-cdn-domain.com/dio/";
+
+// 2. Các hàm dựng dữ liệu (Helper)
+function mkF(id, name, prompt, c1, c2, icon) {
   return {
     id: id,
     name: name,
     prompt: prompt,
-    colors: [color1, color2],
+    colors: [c1, c2],
     icon_url: icon,
     is_enabled: true
   };
@@ -27,7 +48,17 @@ function mkFrame(id, name, assetKey) {
   };
 }
 
-// 3. Danh sách AI Filters
+function grp(id, title, filterIds) {
+  return {
+    id: id,
+    title: title,
+    name: title,
+    filterIds: filterIds,
+    filter_ids: filterIds
+  };
+}
+
+// 3. Danh sách 49 AI Filters
 var aiF = [
   mkF("stk_rose_flower","Ngậm Hoa Hồng","Show the person with the same pose and background, but with a single rose in their mouth.","#E11D48","#FB7185",S+"stk_rose_flower.png"),
   mkF("stk_shrek_ogre","Tai Ogre Shrek","Turn the person into Shrek with rounded ears, keeping pose and hairstyle natural.","#84CC16","#65A30D",S+"stk_shrek_ogre.png"),
@@ -80,7 +111,7 @@ var aiF = [
   mkF("disco_lights","Disco","Cast multicolored disco light spots across the scene, keep subject unchanged.","#8B5CF6","#C4B5FD",U+"stk_dio_disco.png")
 ];
 
-// 4. Danh sách Khung ảnh (Frames)
+// 4. Danh sách 21 Khung ảnh (Frames)
 var frames = [
   mkFrame("pb_strawberry","Photobooth Berry Days","pb_strawberry"),
   mkFrame("pb_vintage","Photobooth Happy Snap","pb_vintage"),
@@ -105,26 +136,173 @@ var frames = [
   mkFrame("pb_single_film_nostalgia","Khung Film Hoài Cổ","pb_single_film_nostalgia")
 ];
 
-// 5. Can thiệp dữ liệu phản hồi (MITM Response)
-let body = $response.body;
-if (body) {
-  try {
-    let obj = JSON.parse(body);
+// Gộp toàn bộ Filter & Frame
+var allF = aiF.concat(frames);
+var allIds = allF.map(function(item) { return item.id; });
 
-    // Gắn danh sách filter và frame vào dữ liệu trả về
-    // (Chỉnh lại tên trường `ai_filters` / `frames` cho khớp với API đích bạn đang bắt)
-    if (obj.result && obj.result.data) {
-      obj.result.data.ai_filters = aiF;
-      obj.result.data.frames = frames;
-    } else {
-      obj.ai_filters = aiF;
-      obj.frames = frames;
+// 5. Phân nhóm Filter
+var groups = [
+  grp("grp_ai","AI Họa Hình & Art Toy",["stk_rose_flower","stk_watercolor_art","stk_fortnite_llama","stk_minecraft","stk_harry_potter","stk_new_year_2026","disco_lights"]),
+  grp("grp_studio","AI Studio & Thẩm Mỹ Hàn",["stk_dio_looksmaxing","stk_dio_influencer","stk_dio_braces","stk_dio_tatted","stk_dio_bearded","stk_dio_bob","stk_dio_bleached_hair","stk_dio_mohawk"]),
+  grp("grp_costume","AI Trang Phục",["stk_superhero_cape","stk_pirate_hat","stk_dio_princess","stk_dio_cowboy","stk_dio_wedding","stk_dio_clown","stk_dio_santa","stk_dio_elf"]),
+  grp("grp_scene","AI Bối Cảnh",["stk_volcano_lava","stk_rain_storm","stk_jungle_leaf","stk_ocean_underwater","stk_golden_hour","stk_frosty","stk_fireworks"]),
+  grp("grp_fun","AI Vui Nhộn",["stk_shrek_ogre","stk_cute_zombie","stk_giant_spider","stk_ufo_alien","stk_spooky_ghost","stk_dio_slimed","stk_dio_giraffe","stk_dio_cash"]),
+  grp("grp_phb","Khung & Photobooth", allIds.slice(aiF.length))
+];
+
+var cfc = {
+  showFilterButton: true, show_filter_button: true,
+  allowsCustomFilters: true, allows_custom_filters: true,
+  referenceImageAttachmentEnabled: true, reference_image_attachment_enabled: true,
+  sheetEnabled: true, sheet_enabled: true, openSheetImmediately: false,
+  pickerFilters: allIds, picker_filters: allIds,
+  filterGroups: groups, filter_groups: groups,
+  sheetFilters: groups, sheet_filters: groups,
+  remoteFilters: allF, remote_filters: allF, filters: allF
+};
+
+o.entries.camera_filter_config = JSON.stringify(cfc);
+o.entries.celebrity_filter_config = JSON.stringify({
+  celebrityUid: "locket_admin_custom",
+  cameraFilterConfig: cfc
+});
+
+// 6. Chú thích (Overlay Captions)
+function cap(id, text, c1, c2, emoji) {
+  return {
+    overlay_id: "caption:" + id,
+    source: "remote",
+    caption: {
+      background: { colors: [c1, c2] },
+      icon: { data: emoji || "", type: "emoji" },
+      max_lines: 1,
+      text: text,
+      text_color: "#FFFFFF",
+      type: "static_content"
     }
-
-    body = JSON.stringify(obj);
-  } catch (e) {
-    console.log("Lỗi parse JSON: " + e);
-  }
+  };
 }
 
-$done({ body });
+function sec(id, title, items) {
+  return { id: id, section: title, title: { en: title, vi: title }, items: items };
+}
+
+var capTypes = [
+  "standard","poll","color_palette","review","music","location","weather",
+  "time","streak","star_sign","party_time","locket_count","good_morning","goodnight",
+  "ootd","miss_you","custom","thawngs_1","thawngs_2","thawngs_3","thawngs_4","thawngs_5","thawngs_6"
+];
+o.entries.overlay_dynamic_captions = JSON.stringify(capTypes);
+
+var overlayItems = [
+  sec("thawngs","Thawngs", [
+    cap("thawngs_1","Thawngs", "#111827", "#374151", "🖤"),
+    cap("thawngs_2","by Thawngs", "#0F172A", "#1E40AF", "💙"),
+    cap("thawngs_3","Thawngs đây", "#4C1D95", "#7C3AED", "✨"),
+    cap("thawngs_4","xem Thawngs nè", "#BE123C", "#FB7185", "👀"),
+    cap("thawngs_5","Thawngs chụp đó", "#065F46", "#10B981", "📸"),
+    cap("thawngs_6","chill cùng Thawngs", "#1E293B", "#0EA5E9", "🌊"),
+    cap("thawngs_2027","Thawngs 2027", "#0F172A", "#F59E0B", "🔥")
+  ]),
+  sec("new_year_2027","Chào 2027", [
+    cap("hello_2027","Hello 2027!", "#DC2626", "#F59E0B", "🎆"),
+    cap("countdown_2027","Countdown 2027", "#1E1B4B", "#7C3AED", "🥂"),
+    cap("manifest_2027","Manifest 2027 giàu to", "#065F46", "#F59E0B", "💰"),
+    cap("tet_2027","Tết 2027 tới rồi", "#B91C1C", "#FBBF24", "🧧"),
+    cap("dinh_mui_2027","Đinh Mùi bứt phá", "#991B1B", "#F97316", "🐐"),
+    cap("new_me_2027","2027 phiên bản mới", "#312E81", "#38BDF8", "✨"),
+    cap("li_xi_2027","Xin nhẹ phong bao lì xì", "#DC2626", "#EF4444", "🧧"),
+    cap("van_su_2027","2027 vạn sự như ý", "#BE185D", "#F472B6", "🌸"),
+    cap("thoat_e_2027","2027 thoát ế thành công", "#E11D48", "#FB7185", "💘"),
+    cap("khong_deadline_2027","2027 né hết deadline", "#0F766E", "#2DD4BF", "🕊️")
+  ]),
+  sec("gen_z","Gen Z Bắt Trend", [
+    cap("dinh_noc","Đỉnh nóc kịch trần", "#EA580C", "#FACC15", "🔥"),
+    cap("vo_tri","Khoảnh khắc vô tri", "#475569", "#94A3B8", "🫠"),
+    cap("kiep_nan_82","Kiếp nạn thứ 82", "#7F1D1D", "#EF4444", "🌪️"),
+    cap("chua_lanh","Đi chữa lành", "#047857", "#34D399", "🌿"),
+    cap("mai_keo","Mãi keo mãi mận", "#9D174D", "#F472B6", "💅"),
+    cap("flex_nhe","Flex nhẹ thôi nha", "#1D4ED8", "#38BDF8", "💎"),
+    cap("toi_cong_chuyen","Tới công chuyện luôn", "#B91C1C", "#F97316", "🚨"),
+    cap("het_nuoc_cham","Ngon hết nước chấm", "#0F766E", "#2DD4BF", "👌"),
+    cap("chay_pho","Lên đồ cháy phố", "#18181B", "#F59E0B", "⚡"),
+    cap("over_hop","Over hợp luôn á", "#6D28D9", "#EC4899", "✨"),
+    cap("kho_chiu","Khó chịu vô cùng", "#334155", "#EF4444", "😤"),
+    cap("cuu_be","Cứu bé với trời ơi", "#DC2626", "#FB7185", "🆘"),
+    cap("toang_that_roi","Toang thật rồi", "#F44336", "#B71C1C", "🐉"),
+    cap("hong_drama","Hóng drama", "#8A2387", "#F27121", "🍿"),
+    cap("cuoi_vcl","Cười vcl m oi", "#F7971E", "#FFEE58", "😂"),
+    cap("vl_m_oi","vl m ơi?", "#1F1C2C", "#C9D6FF", "😳"),
+    cap("check_var","Check VAR liền", "#11998E", "#38EF7D", "📺"),
+    cap("oach_xa_lach","oách xà lách", "#11998E", "#38EF7D", "🥬"),
+    cap("het_cuu","Này là hết cứu", "#607D8B", "#455A64", "❌"),
+    cap("dien_anh","Quá là điện ảnh", "#26A69A", "#00897B", "🎬"),
+    cap("deadline","Deadline dí tụt quần", "#ED213A", "#93291E", "🔥"),
+    cap("tien_dau_ma_tieu","Tiền đâu mà tiêu", "#11998E", "#38EF7D", "💸")
+  ]),
+  sec("decorative","Decorative", [
+    cap("ngu_ngon","Ngủ ngon", "#312E81", "#6366F1", "🌙"),
+    cap("quay_thoi","Quẩy thôi!", "#A7F3D0", "#FDE68A", "🪩"),
+    cap("ootd","OOTD", "#FFFFFF", "#DBDBDB", "🕶"),
+    cap("nho_qua_troi","Nhớ quá trờiii", "#DC2626", "#F87171", "🥰"),
+    cap("good_morning","Good morning", "#EF7402", "#EABF0F", "☀️"),
+    cap("goodnight","Goodnight", "#370C6F", "#575CD4", "🌙"),
+    cap("miss_you","Miss you", "#EC0C00", "#FF493F", "🥰"),
+    cap("party_time","Party Time!", "#5EFFF5", "#FCFF57", "🪩"),
+    cap("coffee_time","Coffee Time!", "#4E342E", "#8D6E63", "☕"),
+    cap("locket_time","Locket Time!", "#ECEFF1", "#B3E5FC", "📷"),
+    cap("cinema_time","Cinema Time!", "#1A237E", "#455A64", "🎬"),
+    cap("mixue_time","Mixue Time!", "#FFF9C4", "#F8BBD0", "🍦")
+  ]),
+  sec("tinh_yeu","Tình yêu", [
+    cap("com_tro","Phát cơm tró nhẹ", "#E11D48", "#FDA4AF", "🍚"),
+    cap("me_chu_e","Mê chữ ê kéo dài", "#DB2777", "#F9A8D4", "😍"),
+    cap("dinh_cua_chop","Người yêu đỉnh của chóp", "#BE123C", "#FB7185", "💖"),
+    cap("em_nho_anhh","em nhớ anhh", "#FF6B81", "#FFB3C6", "🥺"),
+    cap("i_love_you","i love you", "#FF8FAB", "#FFE5EC", "💗"),
+    cap("cho_hun_mieng","cho hun miếng coi", "#F3AFC7", "#F4C9BB", "😘"),
+    cap("muon_duoc_om","Muốn được ôm", "#FF9A9E", "#FECFEF", "🫂"),
+    cap("be_be_can_do","em bé cần được dỗ", "#FF8FAB", "#FFE5EC", "🎀"),
+    cap("iu_thi_noi","iu thì nói, đừng có ngại", "#FFD166", "#FFF3D0", "🤭"),
+    cap("anh_thuong_em","anh có thương em thiệt hong", "#A0C4FF", "#DFF3FF", "🥹"),
+    cap("crush_nhin","crush nhìn em một cái là xong", "#CDB4DB", "#F3E5F5", "🫠"),
+    cap("dating_time","Dating Time!", "#E91E63", "#F44336", "💕"),
+    cap("wedding_time","Đám cưới nè!", "#FFE4E1", "#E73C7E", "💍")
+  ]),
+  sec("tam_trang","Tâm trạng", [
+    cap("het_pin","Hết pin cần sạc gấp", "#334155", "#64748B", "🪫"),
+    cap("an_cu","Tạm ẩn cư vài hôm", "#1E293B", "#475569", "😶‍🌫️"),
+    cap("luoi_xinh","Lười nhưng vẫn xinh", "#7C3AED", "#C4B5FD", "🦥"),
+    cap("on_that","Bất ổn thật sự", "#636363", "#A2AB58", "🫠"),
+    cap("khong_cam_xuc","Không cảm xúc", "#434343", "#000000", "🗿"),
+    cap("tram_cam_nhe","Trầm cảm nhẹ", "#1F1C2C", "#928DAB", "🫠"),
+    cap("overthinking","Overthinking vai chưởng", "#2C3E50", "#4CA1AF", "🤯"),
+    cap("ngay_moi","Ngày mới vui vẻ", "#4CAF50", "#2E7D32", "☀️"),
+    cap("an_com_chua","Ăn cơm chưa?", "#FF9800", "#F57C00", "🍽"),
+    cap("di_choi_khong","Đi chơi không?", "#E91E63", "#C2185B", "✈️")
+  ])
+];
+
+o.entries.overlay_items = JSON.stringify(overlayItems);
+o.entries.overlays_v2_config = JSON.stringify({ suggestions_enabled: true });
+
+// 7. Cài đặt Journal & Streak
+o.entries.journal_settings = JSON.stringify({
+  debug_menu_enabled: false,
+  focus_animation: true,
+  compact_header: true,
+  friends_button: true,
+  reverse_scroll_direction: false,
+  streak_visualization: true,
+  streak_visualization_style: "gradient",
+  streak_header_minimum_count: 0,
+  streak_visualization_minimum_count: 1,
+  overlay_indicators: {
+    location: true,
+    music: true,
+    static_content: true,
+    weather: true
+  }
+});
+
+$done({ body: JSON.stringify(o) });
