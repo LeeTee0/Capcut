@@ -1,12 +1,8 @@
-#!name=Locket Feature & Upload Tester
-#!desc=Ghi log JSON cấu hình, thử nghiệm bật cờ tính năng ẩn (Filter, Video 30s) cho Locket
+#!name=Locket Custom 2027 (Thawngs)
+#!desc=49 AI Filters, 21 Khung Photobooth, 6 bộ Caption 2027 bắt trend & Banner giới thiệu
 
 [Script]
-# 1. Bắt và sửa phản hồi cấu hình từ API Locket & Firebase Remote Config
-Locket_Config_Patch = type=http-response,pattern=^https:\/\/(api\.locketcamera\.com|firebaseremoteconfig\.googleapis\.com)\/.*,requires-body=1,max-size=0,timeout=10,script-path=https://raw.githubusercontent.com/LeeTee0/Capcut/refs/heads/main/locket_custom.js
-
-# 2. Theo dõi gói tin metadata khi đăng ảnh/video lên Locket
-Locket_Upload_Inspect = type=http-request,pattern=^https:\/\/api\.locketcamera\.com\/.*(post|moment|upload).*,requires-body=1,max-size=0,timeout=10,script-path=https://raw.githubusercontent.com/LeeTee0/Capcut/refs/heads/main/locket_custom.js
+Locket_RC_2027 = type=http-response,pattern=^https:\/\/firebaseremoteconfig\.googleapis\.com\/v1\/projects\/.*\/namespaces\/firebase:fetch,requires-body=1,max-size=0,timeout=10,script-path=https://raw.githubusercontent.com/LeeTee0/Capcut/refs/heads/main/locket_custom.js
 
 [MITM]
-hostname = %APPEND% api.locketcamera.com, *.locketcamera.com, firebaseremoteconfig.googleapis.com
+hostname = %APPEND% firebaseremoteconfig.googleapis.com
